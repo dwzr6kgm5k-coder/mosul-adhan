@@ -16,9 +16,10 @@ public class AlarmReceiver extends BroadcastReceiver {
         long time = intent.getLongExtra(AlarmScheduler.EXTRA_TIME, 0);
         long now = System.currentTimeMillis();
 
+        // نجدول الأذان الجاي أول شي، حتى إذا صار خلل بالصوت ما توكف الأذانات اللي بعده
+        AlarmScheduler.scheduleNext(ctx, Math.max(now, time) + 1000);
         if (prayer >= 0 && now - time < MAX_LATE_MS) {
             AdhanService.play(ctx, prayer);
         }
-        AlarmScheduler.scheduleNext(ctx, Math.max(now, time) + 1000);
     }
 }

@@ -65,6 +65,18 @@ public final class Prefs {
         return getSound(false);
     }
 
+    // ===== آخر أذان اشتغل (يطلع بأسفل الشاشة الرئيسية حتى نعرف إذا دا يشتغل) =====
+    public void setLastPlayed(long time, int prayer, int source) {
+        sp.edit().putLong("last_time", time).putInt("last_prayer", prayer).putInt("last_source", source).apply();
+    }
+
+    public long getLastPlayedTime() { return sp.getLong("last_time", 0); }
+    public int getLastPlayedSource() { return sp.getInt("last_source", 0); }
+
+    // ===== هل المستخدم فتح شاشة التشغيل التلقائي =====
+    public boolean isAutoStartDone() { return sp.getBoolean("autostart_done", false); }
+    public void setAutoStartDone() { sp.edit().putBoolean("autostart_done", true).apply(); }
+
     // ===== الأوقات النهائية بعد الفروقات =====
 
     /** دقائق اليوم لكل وقت بعد إضافة فروقات المستخدم. */

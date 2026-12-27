@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,13 +21,14 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /** الشاشة الرئيسية: أوقات اليوم والأذان الجاي والتنبيهات المهمة. */
 public class MainActivity extends Activity {
 
     private LinearLayout warnings;
     private LinearLayout timesList;
-    private TextView dateView, nextView, countdownView;
+    private TextView dateView, nextView, countdownView, statusView;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
@@ -123,6 +125,15 @@ public class MainActivity extends Activity {
         buttons.addView(stop, lp2);
         body.addView(buttons, Ui.matchWrap(this, 16));
 
+        Button realTest = Ui.button(this, "تجربة حقيقية بعد دقيقة (اقفل الشاشة وانتظر)", Color.WHITE, Ui.GREEN);
+        realTest.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                AlarmScheduler.scheduleTest(MainActivity.this, 60_000);
+                Toast.makeText(MainActivity.this, "اقفل الشاشة هسه، الأذان يدك بعد دقيقة", Toast.LENGTH_LONG).show();
+            }
+        });
+        body.addView(realTest, Ui.matchWrap(this, 10));
+
         Button settings = Ui.button(this, "الإعدادات  (تعديل الدقائق والأصوات)", Color.WHITE, Ui.GREEN);
         settings.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -132,10 +143,14 @@ public class MainActivity extends Activity {
         body.addView(settings, Ui.matchWrap(this, 10));
 
         TextView note = Ui.text(this,
-                "الأوقات نفس صفحة مواقيت الصلاة لمدينة الموصل. التطبيق يتحدث وحده من الموقع إذا نزلت نسخة جديدة.",
+                "الأوقات نفس صفحة مواقيت الصلاة لمدينة الموصل. إذا نزلت نسخة جديدة يطلعلك إشعار.",
                 13, Ui.MUTED, false);
         note.setGravity(Gravity.CENTER);
         body.addView(note, Ui.matchWrap(this, 16));
+
+        statusView = Ui.text(this, "", 13, Ui.MUTED, false);
+        statusView.setGravity(Gravity.CENTER);
+        body.addView(statusView, Ui.matchWrap(this, 6));
 
         setContentView(scroll);
     }
@@ -183,7 +198,20 @@ public class MainActivity extends Activity {
             timesList.addView(r);
         }
 
+        statusView.setText(statusText(prefs));
         refreshWarnings();
+    }
+
+    /** رقم النسخة وآخر أذان، حتى ينعرف من صورة شاشة وحدة شنو الوضع. */
+    private String statusText(Prefs prefs) {
+        String s = "الإصدار " + Updater.installedName(this);
+        long last = prefs.getLastPlayedTime();
+        if (last == 0) return s + " · بعد ما اشتغل أي أذان";
+        int[] d = Prefs.iraqDate(last, 0);
+        int minutes = (int) ((last - PrayerTimes.toEpochMillis(d[0], d[1], d[2], 0)) / 60_000);
+        s += " · آخر أذان اشتغل: " + Ui.formatDate(d) + "، " + Ui.formatTime(minutes);
+        if (prefs.getLastPlayedSource() == AdhanService.SOURCE_RINGTONE) s += " (بنغمة المنبه لأن ملف الصوت ما اشتغل)";
+        return s;
     }
 
     private String formatDuration(long minutes) {
@@ -200,7 +228,7 @@ public class MainActivity extends Activity {
         String update = Updater.pendingVersionName(this);
         if (update != null) {
             addWarning("اكو نسخة جديدة من التطبيق " + update + " جاهزة.", "تحديث", new Runnable() {
-                @Override public void run() { Updater.install(MainActivity.this, true); }
+                @Override public void run() { openOrAppInfo(Updater.downloadIntent(MainActivity.this)); }
             });
         }
 
@@ -208,6 +236,30 @@ public class MainActivity extends Activity {
         if (!nm.areNotificationsEnabled()) {
             addWarning("الإشعارات مطفية، فعّلها حتى يطلع زر إيقاف الأذان.", "تفعيل", new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                     .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+        }
+
+        final AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
+        final int maxVolume = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM);
+        if (audio.getStreamVolume(AudioManager.STREAM_ALARM) * 4 <= maxVolume) {
+            addWarning("صوت المنبه بالتلفون ناصي أو مطفي، والأذان ما راح ينسمع.", "علّي الصوت", new Runnable() {
+                @Override public void run() {
+                    try {
+                        audio.setStreamVolume(AudioManager.STREAM_ALARM, maxVolume * 3 / 4, AudioManager.FLAG_SHOW_UI);
+                    } catch (SecurityException e) { // وضع عدم الإزعاج يمنع التغيير
+                        openOrAppInfo(new Intent(Settings.ACTION_SOUND_SETTINGS));
+                    }
+                    refreshWarnings();
+                }
+            });
+        }
+
+        if (AutoStart.isNeeded() && !new Prefs(this).isAutoStartDone()) {
+            addWarning("تلفونك يوقف التطبيقات بالخلفية. فعّل \"التشغيل التلقائي\" لأذان الموصل.", "فتح", new Runnable() {
+                @Override public void run() {
+                    new Prefs(MainActivity.this).setAutoStartDone();
+                    AutoStart.open(MainActivity.this);
+                }
+            });
         }
 
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
@@ -227,15 +279,17 @@ public class MainActivity extends Activity {
 
     private void addWarning(String msg, String action, final Intent intent) {
         addWarning(msg, action, new Runnable() {
-            @Override public void run() {
-                try {
-                    startActivity(intent);
-                } catch (Exception e) {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.parse("package:" + getPackageName())));
-                }
-            }
+            @Override public void run() { openOrAppInfo(intent); }
         });
+    }
+
+    private void openOrAppInfo(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName())));
+        }
     }
 
     private void addWarning(String msg, String action, final Runnable onClick) {

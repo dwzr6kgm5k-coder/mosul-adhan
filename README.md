@@ -32,8 +32,10 @@
 - الموقع: https://dwzr6kgm5k-coder.github.io/mosul-adhan/
 - ملف التطبيق: https://dwzr6kgm5k-coder.github.io/mosul-adhan/MosulAdhan.apk (موجود بـ `docs/MosulAdhan.apk`، بدّله بأي نسخة جديدة)
 
-## إطلاق نسخة جديدة (التحديث التلقائي)
+## إطلاق نسخة جديدة
 1. زيد `versionCode` و `versionName` بـ `AndroidManifest.xml` و `app/build.gradle`.
 2. ابنِ الـ APK بنفس مفتاح التوقيع وحطه بـ `docs/MosulAdhan-<الإصدار>.apk` (اسم جديد لكل نسخة حتى المتصفح ما ينزّل نسخة قديمة من الذاكرة)، وبدّل الرابط بـ `docs/index.html`.
 3. حدّث `docs/version.json` بنفس الرقم وارفع.
-التطبيقات المنصّبة (من 1.2 وطالع) تشيك على `version.json` كل يوم وتنزّل التحديث وحدها.
+التطبيقات المنصّبة تشيك على `version.json` كل يوم وتطلّع إشعار، والضغطة عليه تنزّل الملف بالمتصفح.
+
+لا ترجّع صلاحية `REQUEST_INSTALL_PACKAGES`: النسخة 1.2 جانت تنصّب التحديث بنفسها، وعلى تلفون حقيقي طلع "التطبيق ليس مثبتاً"، والأرجح إن Play Protect منعها.

@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
@@ -25,13 +26,19 @@ import android.os.PowerManager;
 public class AdhanService extends Service {
 
     private static final String CHANNEL_ID = "adhan";
+    private static final String FALLBACK_CHANNEL_ID = "adhan_fallback";
     private static final int NOTIF_ID = 100;
     private static final String ACTION_STOP = "com.mosul.adhan.STOP";
     private static final String EXTRA_PRAYER = "prayer";
     private static final long MAX_PLAY_MS = 10 * 60_000L;
 
     private MediaPlayer player;
-    private boolean triedFallback;
+    private PowerManager.WakeLock wakeLock;
+    private int currentPrayer;
+
+    // مصادر الصوت بالترتيب: إذا واحد ما اشتغل ننتقل للي بعده
+    static final int SOURCE_CUSTOM = 0, SOURCE_BUNDLED = 1, SOURCE_RINGTONE = 2;
+    private int source;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable stopper = new Runnable() {
         @Override public void run() { stopSelf(); }
@@ -41,7 +48,12 @@ public class AdhanService extends Service {
     public static void play(Context ctx, int prayer) {
         Intent i = new Intent(ctx, AdhanService.class);
         i.putExtra(EXTRA_PRAYER, prayer);
-        ctx.startForegroundService(i);
+        try {
+            ctx.startForegroundService(i);
+        } catch (RuntimeException e) {
+            // أندرويد 12+ يمنع الخدمة من الخلفية إذا صلاحية المنبه الدقيق مسحوبة: الإشعار نفسه يشغّل الأذان
+            notifyWithSound(ctx, prayer);
+        }
     }
 
     public static void stop(Context ctx) {
@@ -56,6 +68,14 @@ public class AdhanService extends Service {
         }
         int prayer = intent == null ? PrayerTimes.DHUHR : intent.getIntExtra(EXTRA_PRAYER, PrayerTimes.DHUHR);
 
+        // الجهاز ممكن يرجع ينام بين المنبه وبداية الصوت، فنخليه صاحي لحد ما يخلص الأذان
+        if (wakeLock == null) {
+            wakeLock = ((PowerManager) getSystemService(POWER_SERVICE))
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MosulAdhan:play");
+            wakeLock.setReferenceCounted(false);
+        }
+        wakeLock.acquire(MAX_PLAY_MS);
+
         Notification n = buildNotification(prayer);
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
@@ -64,14 +84,10 @@ public class AdhanService extends Service {
         }
 
         releasePlayer();
-        triedFallback = false;
-        Uri uri = new Prefs(this).soundFor(prayer);
-        if (uri == null) uri = bundledAdhan(prayer);
-        if (uri == null) {
-            triedFallback = true;
-            uri = defaultSound();
-        }
-        startPlayer(uri);
+        currentPrayer = prayer;
+        source = SOURCE_CUSTOM;
+        Uri custom = new Prefs(this).soundFor(prayer);
+        if (custom == null) playNextSource(); else startPlayer(custom);
 
         handler.removeCallbacks(stopper);
         handler.postDelayed(stopper, MAX_PLAY_MS);
@@ -79,7 +95,6 @@ public class AdhanService extends Service {
     }
 
     private void startPlayer(Uri uri) {
-        if (uri == null) { stopSelf(); return; }
         try {
             player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -87,39 +102,68 @@ public class AdhanService extends Service {
                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build());
             player.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK);
-            player.setDataSource(this, uri);
+            if (source == SOURCE_BUNDLED) {
+                AssetFileDescriptor fd = getResources().openRawResourceFd(bundledAdhan(this, currentPrayer));
+                player.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+                fd.close();
+            } else {
+                player.setDataSource(this, uri);
+            }
             player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
                 @Override public void onCompletion(MediaPlayer mp) { stopSelf(); }
             });
             player.setOnErrorListener(new MediaPlayer.OnErrorListener() {
                 @Override public boolean onError(MediaPlayer mp, int what, int extra) {
-                    playFallback();
+                    playNextSource();
                     return true;
                 }
             });
             player.setOnPreparedListener(new MediaPlayer.OnPreparedListener() {
-                @Override public void onPrepared(MediaPlayer mp) { mp.start(); }
+                @Override public void onPrepared(MediaPlayer mp) {
+                    mp.start();
+                    new Prefs(AdhanService.this).setLastPlayed(System.currentTimeMillis(), currentPrayer, source);
+                }
             });
             player.prepareAsync();
         } catch (Exception e) {
-            // الملف انحذف أو ما نكدر نقراه: نرجع للنغمة الافتراضية
-            playFallback();
+            playNextSource(); // الملف انحذف أو ما نگدر نقراه
         }
     }
 
-    private void playFallback() {
+    /** ملف المستخدم، وبعده الأذان المدمج، وبعده نغمة المنبه. */
+    private void playNextSource() {
         releasePlayer();
-        if (triedFallback) { stopSelf(); return; }
-        triedFallback = true;
-        startPlayer(defaultSound());
+        source++;
+        Uri ringtone = source == SOURCE_RINGTONE ? defaultSound() : null;
+        if (source > SOURCE_RINGTONE || (source == SOURCE_RINGTONE && ringtone == null)) { stopSelf(); return; }
+        startPlayer(ringtone);
     }
 
     /** الأذان المدمج بالتطبيق: res/raw/adhan_fajr للفجر (إذا موجود) و res/raw/adhan لباقي الصلوات. */
-    private Uri bundledAdhan(int prayer) {
+    private static int bundledAdhan(Context ctx, int prayer) {
         int id = 0;
-        if (prayer == PrayerTimes.FAJR) id = getResources().getIdentifier("adhan_fajr", "raw", getPackageName());
-        if (id == 0) id = getResources().getIdentifier("adhan", "raw", getPackageName());
-        return id == 0 ? null : Uri.parse("android.resource://" + getPackageName() + "/" + id);
+        if (prayer == PrayerTimes.FAJR) id = ctx.getResources().getIdentifier("adhan_fajr", "raw", ctx.getPackageName());
+        return id == 0 ? R.raw.adhan : id;
+    }
+
+    private static void notifyWithSound(Context ctx, int prayer) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(NOTIFICATION_SERVICE);
+        // الاسم مو الرقم، لأن أرقام الموارد تتغير بين النسخ والقناة تحفظ الصوت للأبد
+        Uri sound = Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/adhan");
+        NotificationChannel ch = new NotificationChannel(FALLBACK_CHANNEL_ID, "الأذان (احتياطي)",
+                NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(sound, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+        nm.createNotificationChannel(ch);
+        nm.notify(NOTIF_ID, new Notification.Builder(ctx, FALLBACK_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("حان الآن موعد أذان " + PrayerTimes.NAMES[prayer])
+                .setContentText("افتح التطبيق وفعّل صلاحية المنبهات الدقيقة")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setContentIntent(PendingIntent.getActivity(ctx, 0,
+                        new Intent(ctx, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setAutoCancel(true)
+                .build());
     }
 
     private Uri defaultSound() {
@@ -167,6 +211,7 @@ public class AdhanService extends Service {
     public void onDestroy() {
         handler.removeCallbacks(stopper);
         releasePlayer();
+        if (wakeLock != null) wakeLock.release();
         super.onDestroy();
     }
 
