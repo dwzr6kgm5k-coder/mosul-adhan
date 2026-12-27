@@ -23,8 +23,10 @@ public final class PrayerTimes {
     public static final double ASR_SHADOW = 1;        // 1 = شافعي، 2 = حنفي
 
     // دقائق تضيفها صفحة "مواقيت الصلاة لمدينة الموصل" فوك الحساب الفلكي، حتى تطلع أوقاتنا نفس أوقات الصفحة بالضبط.
-    // الترتيب: الفجر، الشروق، الظهر، العصر، المغرب، العشاء. (طوبقت مع جدول الصفحة ليوم 27 تشرين الثاني 2026)
-    public static final int[] PAGE_OFFSETS = {0, 0, 5, 3, 2, 0};
+    // الترتيب: الفجر، الشروق، الظهر، العصر، المغرب، العشاء. تنضاف قبل التقريب للدقيقة.
+    // طوبقت مع جدول الصفحة ليومين: 27 تشرين الثاني و27 كانون الأول 2026. نفس الأرقام موجودة بـ docs/index.html، غيّرهم سوا.
+    public static final double[] PAGE_OFFSETS = {0, 0, 5.25, 3, 2.0865, 0};
+    public static final double MAGHRIB_LATITUDE = 36.30; // المغرب بالصفحة يطابق هذا الخط أكثر من 36.34
 
     // ===== ترتيب الأوقات =====
     public static final int FAJR = 0, SUNRISE = 1, DHUHR = 2, ASR = 3, MAGHRIB = 4, ISHA = 5;
@@ -54,14 +56,14 @@ public final class PrayerTimes {
             n[SUNRISE] = sunAngleTime(jd, horizon, t[SUNRISE], true);
             n[DHUHR] = midDay(jd, t[DHUHR]);
             n[ASR] = asrTime(jd, ASR_SHADOW, t[ASR]);
-            n[MAGHRIB] = sunAngleTime(jd, horizon, t[MAGHRIB], false);
+            n[MAGHRIB] = sunAngleTime(jd, horizon, t[MAGHRIB], false, MAGHRIB_LATITUDE);
             n[ISHA] = sunAngleTime(jd, ISHA_ANGLE, t[ISHA], false);
             t = n;
         }
         int[] out = new int[COUNT];
         for (int i = 0; i < COUNT; i++) {
             double local = t[i] + TIMEZONE_HOURS - LONGITUDE / 15.0;
-            out[i] = (int) Math.round(local * 60.0) + PAGE_OFFSETS[i];
+            out[i] = (int) Math.round(local * 60.0 + PAGE_OFFSETS[i]);
         }
         return out;
     }
@@ -103,9 +105,13 @@ public final class PrayerTimes {
     }
 
     private static double sunAngleTime(double jd, double angle, double t, boolean beforeNoon) {
+        return sunAngleTime(jd, angle, t, beforeNoon, LATITUDE);
+    }
+
+    private static double sunAngleTime(double jd, double angle, double t, boolean beforeNoon, double latitude) {
         double decl = sunPosition(jd + t / 24.0)[0];
         double noon = midDay(jd, t);
-        double cos = (-dsin(angle) - dsin(decl) * dsin(LATITUDE)) / (dcos(decl) * dcos(LATITUDE));
+        double cos = (-dsin(angle) - dsin(decl) * dsin(latitude)) / (dcos(decl) * dcos(latitude));
         cos = Math.max(-1, Math.min(1, cos));
         double v = darccos(cos) / 15.0;
         return noon + (beforeNoon ? -v : v);
