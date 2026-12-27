@@ -1,0 +1,50 @@
+name: MosulAdhan
+options:
+  bundleIdPrefix: com.mosul
+  deploymentTarget:
+    iOS: "26.1"   # قبل 26.1 أبل عندها خلل يمنع صوت المنبه الخاص
+  developmentLanguage: ar
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  MosulAdhan:
+    type: application
+    platform: iOS
+    sources: [App, Resources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mosul.adhan
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: أذان الموصل
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [ar]
+        NSAlarmKitUsageDescription: حتى يأذن التطبيق بوقت كل صلاة، حتى لو الجهاز صامت أو مقفول.
+        UILaunchScreen: {}
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.mosul.adhan.refresh]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        ITSAppUsesNonExemptEncryption: false
+  MosulAdhanTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: MosulAdhan}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: true}}
+  MosulAdhanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{target: MosulAdhan}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: true}}
+schemes:
+  MosulAdhan:
+    build: {targets: {MosulAdhan: all}}
+    test: {targets: [MosulAdhanTests, MosulAdhanUITests]}

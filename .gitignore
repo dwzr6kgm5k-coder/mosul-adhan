@@ -4,3 +4,9 @@ local.properties
 *.iml
 .idea/
 keystore/
+
+# iOS
+ios/*.xcodeproj
+ios/App/Info.plist
+ios/build/
+ios/out/
