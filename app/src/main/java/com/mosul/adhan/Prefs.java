@@ -14,9 +14,11 @@ public final class Prefs {
     private static final String SOUND_ALL = "sound_all";
     private static final String SOUND_FAJR = "sound_fajr";
 
+    private final Context ctx;
     private final SharedPreferences sp;
 
     public Prefs(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
         sp = ctx.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
@@ -81,7 +83,7 @@ public final class Prefs {
 
     /** دقائق اليوم لكل وقت بعد إضافة فروقات المستخدم. */
     public int[] adjustedMinutes(int year, int month, int day) {
-        int[] m = PrayerTimes.computeMinutes(year, month, day);
+        int[] m = TimesTable.minutes(ctx, year, month, day);
         for (int i = 0; i < m.length; i++) m[i] += getOffset(i);
         return m;
     }

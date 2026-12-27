@@ -55,7 +55,7 @@ public class SettingsActivity extends Activity {
     private void render() {
         content.removeAllViews();
         int[] today = Prefs.iraqDate(System.currentTimeMillis(), 0);
-        int[] base = PrayerTimes.computeMinutes(today[0], today[1], today[2]);
+        int[] base = TimesTable.minutes(this, today[0], today[1], today[2]);
 
         content.addView(Ui.text(this, "الإعدادات", 24, Ui.GREEN, true));
 

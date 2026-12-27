@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
         Updater.scheduleDaily(this);
         handler.post(ticker);
         Updater.checkAsync(this, true, new Runnable() {
-            @Override public void run() { if (!isFinishing()) refreshWarnings(); }
+            @Override public void run() { if (!isFinishing()) refresh(); }
         });
     }
 

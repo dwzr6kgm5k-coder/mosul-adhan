@@ -86,15 +86,15 @@ a.get:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 
   <section aria-labelledby="h-dl" class="dl">
     <h2 id="h-dl">نزّل التطبيق</h2>
-    <a class="get" href="MosulAdhan-1.4.apk" download>تحميل أذان الموصل (APK)</a>
-    <p class="meta">للأندرويد 8 وأحدث · الإصدار 1.4 · حجمه 208 كيلوبايت · <a href="https://github.com/dwzr6kgm5k-coder/mosul-adhan" style="color:inherit">الكود على GitHub</a></p>
+    <a class="get" href="MosulAdhan-1.5.apk" download>تحميل أذان الموصل (APK)</a>
+    <p class="meta">للأندرويد 8 وأحدث · الإصدار 1.5 · حجمه 208 كيلوبايت · <a href="https://github.com/dwzr6kgm5k-coder/mosul-adhan" style="color:inherit">الكود على GitHub</a></p>
   </section>
 
   <section aria-labelledby="h-steps">
     <h2 id="h-steps">طريقة التنصيب</h2>
     <ol>
       <li>اضغط زر التحميل فوك. إذا سألك المتصفح، اختار <b>تنزيل على أي حال</b>.</li>
-      <li>من الإشعار أو من تطبيق <b>الملفات</b> > <b>التنزيلات</b>، اضغط على <b>MosulAdhan-1.4.apk</b>.</li>
+      <li>من الإشعار أو من تطبيق <b>الملفات</b> > <b>التنزيلات</b>، اضغط على <b>MosulAdhan-1.5.apk</b>.</li>
       <li>إذا طلعلك "السماح من هذا المصدر"، فعّله وارجع اضغط <b>تثبيت</b>.</li>
       <li>إذا طلع تحذير Play Protect، اختار <b>تثبيت على أي حال</b>. التطبيق مو من المتجر فهذا طبيعي.</li>
       <li>افتح التطبيق ووافق على كل بطاقة صفرة تطلعلك فوك.</li>
@@ -106,13 +106,13 @@ a.get:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
 
   <div class="warn">ما ينزل؟ افتح الرابط من متصفح Chrome بالتلفون بدل ما تفتحه من داخل واتساب أو فيسبوك، أو نزّله على الكمبيوتر ودزّه للتلفون.</div>
 
-  <footer>التطبيق مجاني وما يحتاج إنترنت بعد التنصيب. المواقيت محسوبة فلكياً، وتگدر تعدّل أي صلاة بالدقائق من إعدادات التطبيق.</footer>
+  <footer>التطبيق مجاني ويأذّن حتى بدون إنترنت. من يصير إنترنت يحدّث جدول الأوقات. تگدر تعدّل أي صلاة بالدقائق من إعدادات التطبيق.</footer>
 </main>
 </div>
 
 <script>
 (function(){
-  var OFF=[0,0,5.25,3,2.0865,0], MAGHRIB_LAT=36.30;
+  var OFF=[-0.0466,-0.1569,4.9579,2.9474,2.0689,-0.0427], ASR_LAT=36.24, TABLE_YEAR=2025;
   var LAT=36.34, LNG=43.13, ELEV=223, TZ=3, FAJR=18, ISHA=17, ASR=1;
   var NAMES=["الفجر","الشروق","الظهر","العصر","المغرب","العشاء"];
   function r(d){return d*Math.PI/180} function g(x){return x*180/Math.PI}
@@ -128,15 +128,18 @@ a.get:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
   function ang(jd,a,t,before,lat){lat=lat||LAT;var dec=sunPos(jd+t/24)[0],noon=mid(jd,t),
     c=(-dsin(a)-dsin(dec)*dsin(lat))/(dcos(dec)*dcos(lat));c=Math.max(-1,Math.min(1,c));
     var v=g(Math.acos(c))/15;return noon+(before?-v:v)}
-  function asr(jd,f,t){var dec=sunPos(jd+t/24)[0];return ang(jd,-g(Math.atan(1/(f+dtan(Math.abs(LAT-dec))))),t,false)}
-  function compute(y,m,d){var jd=jdate(y,m,d)-LNG/360,h=0.833+0.0347*Math.sqrt(ELEV),t=[5,6,12,13,18,18];
-    for(var i=0;i<3;i++){t=[ang(jd,FAJR,t[0],true),ang(jd,h,t[1],true),mid(jd,t[2]),asr(jd,ASR,t[3]),ang(jd,h,t[4],false,MAGHRIB_LAT),ang(jd,ISHA,t[5],false)]}
+  function asr(jd,f,t){var dec=sunPos(jd+t/24)[0];return ang(jd,-g(Math.atan(1/(f+dtan(Math.abs(ASR_LAT-dec))))),t,false,ASR_LAT)}
+  // جدول الأوقات المعتمد (times.json)، نفس الجدول اللي يقراه التطبيق. الحساب بس لليوم اللي ما موجود بيه.
+  var TABLE={};
+  function minutes(y,m,d){return TABLE[y+"-"+(m<10?"0":"")+m+"-"+(d<10?"0":"")+d]||compute(y,m,d)}
+  function compute(y,m,d){var jd=jdate(TABLE_YEAR,m,d)-LNG/360,h=0.833+0.0347*Math.sqrt(ELEV),t=[5,6,12,13,18,18];
+    for(var i=0;i<3;i++){t=[ang(jd,FAJR,t[0],true),ang(jd,h,t[1],true),mid(jd,t[2]),asr(jd,ASR,t[3]),ang(jd,h,t[4],false),ang(jd,ISHA,t[5],false)]}
     return t.map(function(x,i){return Math.round((x+TZ-LNG/15)*60+OFF[i])})}
   function fmt(min){var h=Math.floor(min/60),m=min%60,ap=h<12?"ص":"م",h12=h%12||12;return h12+":"+(m<10?"0":"")+m+" "+ap}
 
   function iraqNow(){var n=new Date(Date.now()+TZ*3600000);return {y:n.getUTCFullYear(),m:n.getUTCMonth()+1,d:n.getUTCDate(),min:n.getUTCHours()*60+n.getUTCMinutes()}}
   function render(){
-    var now=iraqNow(),mins=compute(now.y,now.m,now.d);
+    var now=iraqNow(),mins=minutes(now.y,now.m,now.d);
     try{var td=document.getElementById("today");td.textContent="";var a=document.createElement("span"),b2=document.createElement("span");a.style.display=b2.style.display="block";
       a.textContent=new Intl.DateTimeFormat("ar-IQ",{weekday:"long",day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Baghdad"}).format(new Date());
       b2.textContent=new Intl.DateTimeFormat("ar-SA-u-ca-islamic-umalqura",{day:"numeric",month:"long",year:"numeric",timeZone:"Asia/Baghdad"}).format(new Date());td.appendChild(a);td.appendChild(b2)}catch(e){}
@@ -149,10 +152,11 @@ a.get:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
     if(nextI>=0){var left=mins[nextI]-now.min,h=Math.floor(left/60),m=left%60;
       nx.innerHTML="";nx.append("الصلاة القادمة ");var b=document.createElement("b");b.textContent=NAMES[nextI];nx.append(b);
       nx.append(" بعد "+(h?h+" ساعة و":"")+m+" دقيقة")}
-    else{var tm=new Date(Date.now()+TZ*3600000+86400000),tmm=compute(tm.getUTCFullYear(),tm.getUTCMonth()+1,tm.getUTCDate());
+    else{var tm=new Date(Date.now()+TZ*3600000+86400000),tmm=minutes(tm.getUTCFullYear(),tm.getUTCMonth()+1,tm.getUTCDate());
       nx.textContent="فجر باچر "+fmt(tmm[0])}
   }
   render();setInterval(render,30000);
+  fetch("times.json",{cache:"no-cache"}).then(function(r){return r.json()}).then(function(t){TABLE=t;render()}).catch(function(){});
 
 })();
 </script>

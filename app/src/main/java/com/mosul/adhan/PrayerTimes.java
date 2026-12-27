@@ -24,9 +24,11 @@ public final class PrayerTimes {
 
     // دقائق تضيفها صفحة "مواقيت الصلاة لمدينة الموصل" فوك الحساب الفلكي، حتى تطلع أوقاتنا نفس أوقات الصفحة بالضبط.
     // الترتيب: الفجر، الشروق، الظهر، العصر، المغرب، العشاء. تنضاف قبل التقريب للدقيقة.
-    // طوبقت مع جدول الصفحة ليومين: 27 تشرين الثاني و27 كانون الأول 2026. نفس الأرقام موجودة بـ docs/index.html، غيّرهم سوا.
-    public static final double[] PAGE_OFFSETS = {0, 0, 5.25, 3, 2.0865, 0};
-    public static final double MAGHRIB_LATITUDE = 36.30; // المغرب بالصفحة يطابق هذا الخط أكثر من 36.34
+    // طوبقت مع 32 يوم من جداول الصفحة، من 26 تشرين الثاني إلى 27 كانون الأول 2026. نفس الأرقام موجودة بـ docs/index.html، غيّرهم سوا.
+    public static final double[] PAGE_OFFSETS = {-0.0466, -0.1569, 4.9579, 2.9474, 2.0689, -0.0427};
+    public static final double ASR_LATITUDE = 36.24; // العصر بالصفحة يطابق هذا الخط أكثر من 36.34
+    // جداول الصفحة تطابق موقع الشمس بنفس اليوم من سنة 2025 مو 2026، يعني الأرجح تقويم ثابت يتكرر كل سنة
+    private static final int TABLE_YEAR = 2025;
 
     // ===== ترتيب الأوقات =====
     public static final int FAJR = 0, SUNRISE = 1, DHUHR = 2, ASR = 3, MAGHRIB = 4, ISHA = 5;
@@ -45,7 +47,7 @@ public final class PrayerTimes {
      * يرجّع الأوقات الستة بالدقائق من منتصف الليل (بتوقيت العراق)، مقرّبة لأقرب دقيقة، مع فروقات الصفحة (PAGE_OFFSETS) وبدون فروقات المستخدم.
      */
     public static int[] computeMinutes(int year, int month, int day) {
-        double jd = julianDate(year, month, day) - LONGITUDE / (15.0 * 24.0);
+        double jd = julianDate(TABLE_YEAR, month, day) - LONGITUDE / (15.0 * 24.0);
         double horizon = 0.833 + 0.0347 * Math.sqrt(Math.max(0, ELEVATION_M));
 
         // قيم أولية تقريبية بالساعات ثم تحسين مرتين
@@ -56,7 +58,7 @@ public final class PrayerTimes {
             n[SUNRISE] = sunAngleTime(jd, horizon, t[SUNRISE], true);
             n[DHUHR] = midDay(jd, t[DHUHR]);
             n[ASR] = asrTime(jd, ASR_SHADOW, t[ASR]);
-            n[MAGHRIB] = sunAngleTime(jd, horizon, t[MAGHRIB], false, MAGHRIB_LATITUDE);
+            n[MAGHRIB] = sunAngleTime(jd, horizon, t[MAGHRIB], false);
             n[ISHA] = sunAngleTime(jd, ISHA_ANGLE, t[ISHA], false);
             t = n;
         }
@@ -119,8 +121,8 @@ public final class PrayerTimes {
 
     private static double asrTime(double jd, double factor, double t) {
         double decl = sunPosition(jd + t / 24.0)[0];
-        double angle = -darccot(factor + dtan(Math.abs(LATITUDE - decl)));
-        return sunAngleTime(jd, angle, t, false);
+        double angle = -darccot(factor + dtan(Math.abs(ASR_LATITUDE - decl)));
+        return sunAngleTime(jd, angle, t, false, ASR_LATITUDE);
     }
 
     private static double dsin(double d) { return Math.sin(Math.toRadians(d)); }

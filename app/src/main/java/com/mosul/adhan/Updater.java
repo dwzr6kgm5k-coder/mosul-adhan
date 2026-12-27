@@ -47,19 +47,22 @@ public final class Updater {
         return sp.getInt("code", 0) > installedCode(ctx) ? sp.getString("name", "") : null;
     }
 
-    /** يفحص بخيط منفصل. onReady ينادى على الخيط الرئيسي إذا اكو نسخة أحدث. */
-    public static void checkAsync(Context context, final boolean fromUi, final Runnable onReady) {
+    /** يحدّث جدول الأوقات ويفحص النسخة بخيط منفصل. onDone ينادى على الخيط الرئيسي من يخلص. */
+    public static void checkAsync(Context context, final boolean fromUi, final Runnable onDone) {
         final Context ctx = context.getApplicationContext();
         new Thread(new Runnable() {
             @Override public void run() {
-                if (!checkNow(ctx)) return;
-                if (fromUi) {
-                    if (onReady != null) new Handler(Looper.getMainLooper()).post(onReady);
-                } else {
-                    notifyOnce(ctx);
-                }
+                updateTimes(ctx);
+                if (checkNow(ctx) && !fromUi) notifyOnce(ctx);
+                new Handler(Looper.getMainLooper()).post(onDone);
             }
         }, "update-check").start();
+    }
+
+    private static void updateTimes(Context ctx) {
+        try {
+            if (TimesTable.save(ctx, new String(fetch(TimesTable.URL), "UTF-8"))) AlarmScheduler.scheduleNext(ctx);
+        } catch (Exception ignored) { } // نبقى على آخر جدول عندنا
     }
 
     /** يرجّع true إذا اكو نسخة أحدث بالموقع. */
@@ -156,8 +159,8 @@ public final class Updater {
     private static byte[] fetch(String url) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(url + "?t=" + System.currentTimeMillis()).openConnection();
         try {
-            c.setConnectTimeout(15000);
-            c.setReadTimeout(30000);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
             c.setUseCaches(false);
             if (c.getResponseCode() != 200) throw new Exception("HTTP " + c.getResponseCode());
             InputStream in = c.getInputStream();
