@@ -14,9 +14,11 @@ public final class Prefs {
     private static final String SOUND_ALL = "sound_all";
     private static final String SOUND_FAJR = "sound_fajr";
 
+    private final Context ctx;
     private final SharedPreferences sp;
 
     public Prefs(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
         sp = ctx.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 
@@ -65,11 +67,23 @@ public final class Prefs {
         return getSound(false);
     }
 
+    // ===== آخر أذان اشتغل (يطلع بأسفل الشاشة الرئيسية حتى نعرف إذا دا يشتغل) =====
+    public void setLastPlayed(long time, int prayer, int source) {
+        sp.edit().putLong("last_time", time).putInt("last_prayer", prayer).putInt("last_source", source).apply();
+    }
+
+    public long getLastPlayedTime() { return sp.getLong("last_time", 0); }
+    public int getLastPlayedSource() { return sp.getInt("last_source", 0); }
+
+    // ===== هل المستخدم فتح شاشة التشغيل التلقائي =====
+    public boolean isAutoStartDone() { return sp.getBoolean("autostart_done", false); }
+    public void setAutoStartDone() { sp.edit().putBoolean("autostart_done", true).apply(); }
+
     // ===== الأوقات النهائية بعد الفروقات =====
 
     /** دقائق اليوم لكل وقت بعد إضافة فروقات المستخدم. */
     public int[] adjustedMinutes(int year, int month, int day) {
-        int[] m = PrayerTimes.computeMinutes(year, month, day);
+        int[] m = TimesTable.minutes(ctx, year, month, day);
         for (int i = 0; i < m.length; i++) m[i] += getOffset(i);
         return m;
     }

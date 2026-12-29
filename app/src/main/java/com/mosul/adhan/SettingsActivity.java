@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
@@ -15,12 +16,19 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 
 /** الإعدادات: تعديل دقائق كل وقت، تفعيل كل أذان، واختيار ملف الصوت. */
 public class SettingsActivity extends Activity {
 
     private static final int PICK_ALL = 10, PICK_FAJR = 11;
     private static final int MAX_OFFSET = 60;
+    private static final long MAX_SOUND_BYTES = 60L * 1024 * 1024;
 
     private Prefs prefs;
     private LinearLayout content;
@@ -47,7 +55,7 @@ public class SettingsActivity extends Activity {
     private void render() {
         content.removeAllViews();
         int[] today = Prefs.iraqDate(System.currentTimeMillis(), 0);
-        int[] base = PrayerTimes.computeMinutes(today[0], today[1], today[2]);
+        int[] base = TimesTable.minutes(this, today[0], today[1], today[2]);
 
         content.addView(Ui.text(this, "الإعدادات", 24, Ui.GREEN, true));
 
@@ -61,7 +69,7 @@ public class SettingsActivity extends Activity {
         content.addView(card, Ui.matchWrap(this, 8));
 
         // ===== الأصوات =====
-        section("صوت الأذان", "اختار أي ملف صوت من التلفون (mp3 أو غيره). إذا ما تختار، يشتغل الأذان المدمج بالتطبيق.");
+        section("صوت الأذان", "اختار أي ملف صوت أو فيديو من التلفون. إذا ما تختار، يشتغل الأذان المدمج بالتطبيق.");
         LinearLayout sounds = Ui.card(this);
         sounds.addView(soundBlock(false));
         View div = new View(this);
@@ -170,7 +178,8 @@ public class SettingsActivity extends Activity {
             @Override public void onClick(View v) {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("audio/*");
+                i.setType("*/*"); // المقاطع المحفوظة من تيك توك وغيره تكون فيديو، ونشغّل صوتها
+                i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/*", "video/*"});
                 startActivityForResult(i, fajr ? PICK_FAJR : PICK_ALL);
             }
         });
@@ -202,15 +211,60 @@ public class SettingsActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
         if (requestCode != PICK_ALL && requestCode != PICK_FAJR) return;
-        boolean fajr = requestCode == PICK_FAJR;
-        Uri uri = data.getData();
+        final boolean fajr = requestCode == PICK_FAJR;
+        final Uri uri = data.getData();
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final File copy = importSound(uri, fajr);
+                final String name = displayName(uri);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (copy == null) {
+                            Toast.makeText(SettingsActivity.this, "هذا الملف ما يشتغل، اختار ملف ثاني", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        prefs.setSound(fajr, Uri.fromFile(copy));
+                        prefs.setSoundName(fajr, name);
+                        if (!isDestroyed()) render();
+                    }
+                });
+            }
+        }, "import-sound").start();
+    }
+
+    /**
+     * ينسخ الملف داخل التطبيق ويتأكد إن بيه صوت. بدون النسخ يضيع الصوت إذا انحذف الملف
+     * أو انسحبت صلاحية قراءته، ويرجع الأذان نغمة عادية.
+     */
+    private File importSound(Uri uri, boolean fajr) {
+        String prefix = fajr ? "sound_fajr" : "sound_all";
+        File out = new File(getFilesDir(), prefix + "_" + System.currentTimeMillis());
+        MediaMetadataRetriever meta = new MediaMetadataRetriever();
         try {
-            // نحتفظ بصلاحية قراءة الملف حتى بعد إعادة تشغيل الجهاز
-            getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (SecurityException ignored) { }
-        prefs.setSound(fajr, uri);
-        prefs.setSoundName(fajr, displayName(uri));
-        render();
+            InputStream in = getContentResolver().openInputStream(uri);
+            OutputStream os = new FileOutputStream(out);
+            byte[] buf = new byte[65536];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0 && total <= MAX_SOUND_BYTES) { os.write(buf, 0, n); total += n; }
+            os.close();
+            in.close();
+            meta.setDataSource(out.getPath());
+            if (total > MAX_SOUND_BYTES || meta.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == null) {
+                out.delete();
+                return null;
+            }
+            File[] old = getFilesDir().listFiles();
+            if (old != null) for (File f : old) {
+                if (f.getName().startsWith(prefix + "_") && !f.equals(out)) f.delete();
+            }
+            return out;
+        } catch (Exception e) {
+            out.delete();
+            return null;
+        } finally {
+            try { meta.release(); } catch (Exception ignored) { }
+        }
     }
 
     private String displayName(Uri uri) {
