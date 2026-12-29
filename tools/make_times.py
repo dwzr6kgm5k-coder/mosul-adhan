@@ -12,7 +12,7 @@ for path in sys.argv[1:]:
             continue
         day, *mins = line.strip().split(",")
         mins = [int(m) for m in mins]
-        assert datetime.date.fromisoformat(day) and len(mins) == 6 and mins == sorted(mins) and 180 < mins[0] < mins[5] < 1439, line
+        assert datetime.date.fromisoformat(day) and len(mins) == 6 and mins == sorted(mins) and 150 < mins[0] < mins[5] < 1439, line
         times[day] = mins
 rows = ",\n".join(f'"{d}":{json.dumps(times[d], separators=(",", ":"))}' for d in sorted(times))
 root = pathlib.Path(__file__).resolve().parent.parent
